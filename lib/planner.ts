@@ -1,5 +1,6 @@
+import { occursOn, type ScheduleBlock } from './schedule.ts';
 export type Task={id:string;title:string;date:string;time:string;minutes:number;category:string;done:boolean;session?:string};
-export type Block={id:string;title:string;day:number;start:string;end:string;category:string};
+export type Block=ScheduleBlock;
 export type Goal={id:string;title:string;step:string;minutes:number;completed:number;target:number};
 export type Data={tasks:Task[];blocks:Block[];goals:Goal[];settings:{start:number;end:number;name:string}};
 export const dateKey=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -11,7 +12,7 @@ export function findSlot(data:Data,minutes:number,deadline:Date,now=new Date()):
  for(let m=data.settings.start*60;m+minutes<=data.settings.end*60;m+=30){
  const start=new Date(day);start.setMinutes(m);const end=new Date(+start+minutes*60000);
  if(start<now||end>deadline)continue;
- const busy=data.blocks.some(b=>{if(b.day!==start.getDay())return false;const a=new Date(dateKey(start)+'T'+b.start),z=new Date(dateKey(start)+'T'+b.end);return start<z&&end>a;})||data.tasks.some(t=>t.session&&!t.done&&start<new Date(+new Date(t.session)+t.minutes*60000)&&end>new Date(t.session));
+ const busy=data.blocks.some(b=>{if(!occursOn(b,start))return false;const a=new Date(dateKey(start)+'T'+b.start),z=new Date(dateKey(start)+'T'+b.end);return start<z&&end>a;})||data.tasks.some(t=>t.session&&!t.done&&start<new Date(+new Date(t.session)+t.minutes*60000)&&end>new Date(t.session));
  if(!busy)return start;
  }}return null;
 }

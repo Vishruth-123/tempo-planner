@@ -1,68 +1,51 @@
 # Tempo
 
-A student planner with an AI assistant, schedule PDF uploading, a to-do list, and goals. This remake follows [HackUTD DevDay 2026](https://github.com/hackutd/DevDay-2026): **React + Vite frontend, Python + FastAPI backend, Firebase storage**.
+**An AI student planner that builds your schedule for you!.**
 
-The original calendar styling, layout, fonts, colors, and feature markup are preserved. ChatGPT-specific hosting/authentication has been replaced with Firebase Google sign-in behind the existing **Sign in** link. The existing published Tempo site stays on the original branch while this migration is reviewed.
+Tempo puts classes, deadlines, and goals on one calendar. Tell the assistant what is coming up, or upload a schedule PDF or screenshot, and Tempo turns it into calendar entries you review before saving.
 
-Start here:
+## Highlights
 
-- [Setup instructions](docs/SETUP.md): Windows/macOS commands, every environment variable, Firebase setup, and verification.
-- [Technical decision log](docs/DECISIONS.md): what was chosen, why, alternatives, and tradeoffs.
-- [File guide and presentation walkthrough](docs/PROJECT_GUIDE.md): where to edit each feature and how requests flow.
-- [Migration and deployment](docs/MIGRATION.md): move existing data safely and understand hosting changes.
-- [Validation record](docs/VALIDATION.md): what was tested and what still requires your credentials.
+- **AI assistant:** add tasks and events in plain language or from a screenshot
+- **Schedule import:** upload a class schedule PDF and get recurring class blocks
+- **Smart scheduling:** open work sessions are found around your classes and events
+- **One planner:** calendar, to-do list, deadlines, and goals in a single view
 
-## Project layout
+## Tech Stack
 
-```text
-src/
-  main.jsx              # Starts React
-  App.jsx               # Connects planner state and feature components
-  index.css             # Original Tempo styles
-  components/           # Calendar, tasks, goals, chat, upload, individual forms
-  context/              # Firebase sign-in state shared through React
-  services/             # API requests and Firebase browser configuration
-  data/                 # Planner rules, validation, calendar/date helpers
-backend/
-  main.py               # Starts FastAPI and registers routes
-  config.py             # Reads backend/.env
-  models.py             # Validates requests and AI responses
-  firebase_service.py   # Verified identity, saves, conflict checks, usage caps
-  gemini_service.py     # Gemini HTTP requests and image/PDF processing
-  prompts.py            # Editable assistant instructions
-  routes/               # Planner, assistant, schedule endpoints
-  tests/                # Backend tests with fake external services
-  import_planner.py     # Import an old export into an empty account
-  requirements.txt
-  .env.example
-tests/                  # Frontend scheduling regression tests
-.env.example            # Public frontend settings only
-vite.config.js
+| Technology | Role | Why we chose it |
+| --- | --- | --- |
+| **React** | Frontend UI | A planner is mostly state: tasks, events, and sessions that must update the calendar instantly. React's component model lets each piece (calendar, task list, goals, chat) re-render on its own. |
+| **Vite** | Build tool | Near-instant dev server and fast production builds, so iteration on the UI stays quick. |
+| **Zod** | Client-side validation | Every form and AI-generated draft is checked in the browser before it reaches the server. |
+| **FastAPI (Python)** | Backend API | Python is the natural home for AI and PDF work. FastAPI is fast, uses typed request models, and generates interactive API docs automatically. |
+| **Pydantic** | Server-side validation | AI output is unpredictable, so every Gemini response is validated against a strict schema before it is returned to the app. |
+| **Google Gemini** | AI engine | One multimodal model handles chat, screenshots, and PDFs through a single API, with fast responses and low cost. |
+| **Firebase Authentication** | Sign-in | Google sign-in with signed ID tokens. We never store passwords, and the backend verifies the token on every request instead of trusting a client-sent user ID. |
+| **Firebase Firestore** | Database | Each user's planner is stored as one document, which fits our data shape. Firestore transactions let us reject stale saves, so two open tabs can never overwrite each other, and there is no database server to run or maintain. |
+
+## Architecture
+
+```
+React (Vite)  -->  FastAPI  -->  Firestore 
+                      |
+                      +-->  Gemini
 ```
 
-## Run locally
+1. The React app sends each request with the user's Firebase token.
+2. FastAPI verifies the token, validates the request, and enforces a daily usage cap.
+3. Gemini interprets the message, image, or PDF and returns a structured draft.
+4. The user reviews the draft. Our own code, not the AI, checks dates, conflicts, and free time.
+5. Saving writes to Firestore in a revision-checked transaction.
 
-See [SETUP.md](docs/SETUP.md) first to configure Firebase and Gemini. Then use two terminals from the repository root:
+The AI can only propose entries. It has no ability to save or delete anything.
 
-```bash
-# Terminal 1, with your Python virtual environment activated
-python -m uvicorn backend.main:app --reload --port 8000
+
+## Project Structure
+
 ```
-
-```bash
-# Terminal 2
-npm ci
-npm run dev
+src/        React app: components, context, services, scheduling logic
+backend/    FastAPI app: routes, Gemini and Firebase services, prompts, models
+docs/       Setup, technical decisions, migration, validation
+tests/      Frontend scheduling tests
 ```
-
-Open the URL Vite prints (normally `http://localhost:5173`). `/docs` on the Python server documents the API. Without keys, you can still explore the sample planner; it never saves demo data to your account.
-
-## Checks
-
-```bash
-npm test
-npm run build
-python -m unittest discover -s backend/tests -v
-```
-
-No Docker, TypeScript compilation, Next.js/Vinext, Cloudflare runtime, ORM, background job system, or paid voice API is required. Firebase and Gemini still have quotas; keeping a project free is an account/billing choice, not a promise this code can enforce. Reminders remain in-app only.
